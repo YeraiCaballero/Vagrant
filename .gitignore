@@ -1,0 +1,8 @@
+# Estado local de Vagrant (máquinas, claves y metadatos)
+.vagrant/
+
+# Registros de VirtualBox y de las máquinas
+*.log
+
+# Boxes empaquetadas con vagrant package
+*.box
