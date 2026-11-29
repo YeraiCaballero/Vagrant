@@ -1,0 +1,41 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+# Dos máquinas en la misma red privada:
+#   - web: servidor Apache (192.168.33.10)
+#   - db:  servidor MySQL accesible desde la red privada (192.168.33.11)
+#
+# Reconstruido a partir de la documentación original (README.md), que usaba
+# Ubuntu 18.04 (bionic). Se usa Ubuntu 22.04 LTS; los comandos son compatibles.
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/jammy64"
+
+  config.vm.define "web" do |web|
+    web.vm.network "private_network", ip: "192.168.33.10"
+    web.vm.provision "shell", inline: <<-SHELL
+      set -euo pipefail
+      apt-get update
+      apt-get install -y apache2
+      echo "<h1>Servidor web</h1>" > /var/www/html/index.html
+    SHELL
+  end
+
+  config.vm.define "db" do |db|
+    db.vm.network "private_network", ip: "192.168.33.11"
+    db.vm.provision "shell", inline: <<-SHELL
+      set -euo pipefail
+      apt-get update
+      apt-get install -y mysql-server
+
+      mysql -e "CREATE DATABASE IF NOT EXISTS vagrant;"
+      mysql -e "CREATE USER IF NOT EXISTS 'vagrant'@'%' IDENTIFIED BY 'vagrant';"
+      mysql -e "GRANT ALL PRIVILEGES ON vagrant.* TO 'vagrant'@'%';"
+      mysql -e "FLUSH PRIVILEGES;"
+
+      # Escuchar en todas las interfaces para aceptar conexiones desde "web".
+      sed -i 's/127.0.0.1/0.0.0.0/g' /etc/mysql/mysql.conf.d/mysqld.cnf
+      systemctl restart mysql
+    SHELL
+  end
+end

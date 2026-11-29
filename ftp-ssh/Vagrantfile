@@ -1,47 +1,41 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+# Servidor SSH y FTP (vsftpd) sobre Ubuntu 22.04 LTS.
+# Permite entrar por SSH y subir o bajar ficheros por FTP con el usuario vagrant.
+
 Vagrant.configure("2") do |config|
-  #Congigura Vagrant con la version 2
-  config.vm.box = "ubuntu/mantic64"
-  #Especifica la base con la ultima version Ubuntu (mantic64)
-  config.vm.network "forwarded_port", guest: 22, host: 2222, id: "ssh" # Redirige el puerto SSH
-  config.vm.network "forwarded_port", guest: 21, host: 21, id: "ftp" # Redirige el puerto FTP
-  #Configura la IP estática
-  config.vm.network "private_network", type: "static", ip: "192.168.33.20"
-  #Configura el reenvío de puertos para el SSH(22) y el puerto FTP (21)
+  config.vm.box = "ubuntu/jammy64"
+
   config.vm.provider "virtualbox" do |vb|
-    vb.memory = "1024" # Ajusta la cantidad de memoria según sea necesario
+    vb.memory = "1024"
   end
-  #Asigna 1024MB de memoria a la maquina virtual mediante VirtualBox
-  
+
+  # SSH en el puerto 2222 del host (sustituye a la regla por defecto de Vagrant).
+  config.vm.network "forwarded_port", guest: 22, host: 2222, host_ip: "127.0.0.1", id: "ssh"
+  # Canal de control FTP. Para transferir ficheros usa la IP privada (ver README.md).
+  config.vm.network "forwarded_port", guest: 21, host: 21, id: "ftp"
+
+  # Red privada con IP fija.
+  config.vm.network "private_network", ip: "192.168.33.20"
+
+  # Reenvía el agente SSH del host para usar sus claves dentro de la máquina.
   config.ssh.forward_agent = true
-# Habilita el reenvío de la Clave SSH, permitiendo que Vagrant utilice 
-#la clave SSH del sistema al conectarse
+
   config.vm.provision "shell", inline: <<-SHELL
-    sudo apt-get update
-    sudo apt-get install -y openssh-server
-    sudo systemctl enable ssh
-    sudo systemctl start ssh
-    sudo apt-get install -y vsftpd
-    sudo systemctl enable vsftpd
-    sudo systemctl start vsftpd
-    sudo echo "local_enable=YES" >> /etc/vsftpd.conf
-    sudo echo "write_enable=YES" >> /etc/vsftpd.conf
-    sudo service vsftpd restart
+    set -euo pipefail
 
-    #Define el provision donde actualiza paquetes
-    # instala el servidor SSH indicando que arranque automaticamente
-    #Habilita y arranca el SSH 
-    #Instala el servidor FTP
-    #Instala el servidor vsftpd
-    #Agrega la configuracion al archivo de vsftpd 
-    # Reinicia el servicio vsftpd para aplicar los cambios 
+    apt-get update
+    apt-get install -y openssh-server vsftpd
 
-    #nota: El vsftpd se usa para configurar un servidor FTP en la maquina 
-    #virtual, permitiendo la transferencia de archivos hacia y desde la maquina
-    #virtual a taves del protocolo FTP incluyendo habilitar el acceso y permitir la 
-    #exritura en el servidor
+    # Permite iniciar sesión con usuarios locales y escribir ficheros.
+    sed -i 's/^#\\?local_enable=.*/local_enable=YES/' /etc/vsftpd.conf
+    sed -i 's/^#\\?write_enable=.*/write_enable=YES/' /etc/vsftpd.conf
+
+    # El usuario vagrant necesita contraseña para entrar por FTP.
+    echo "vagrant:vagrant" | chpasswd
+
+    systemctl enable --now ssh vsftpd
+    systemctl restart vsftpd
   SHELL
-
 end
-
-#ssh -p 2222 vagrant@127.0.0.1
-# La contraseña por defecto es "vagrant"
