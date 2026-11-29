@@ -1,0 +1,56 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+# Máquina virtual con Ubuntu 22.04, 2 GB de RAM y 2 CPU en la que se instalan
+# Java 8 y Hadoop 3.3.6 la primera vez que se levanta. Las siguientes veces que
+# se arranca ya no se vuelve a aprovisionar.
+#
+# El puerto SSH queda fijo en el 2222 del host para poder conectarse con
+# `vagrant ssh` o desde Visual Studio Code (extensión Remote - SSH).
+
+HADOOP_VERSION = "3.3.6"
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "boxen/ubuntu-22.04-x86_64"
+  config.vm.define "mv_ejercicio"
+  config.vm.boot_timeout = 600
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.memory = "2048"
+    vb.cpus = 2
+  end
+
+  # SSH siempre en el puerto 2222 del host (sustituye a la regla por defecto de Vagrant).
+  config.vm.network "forwarded_port", guest: 22, host: 2222, host_ip: "127.0.0.1", id: "ssh"
+
+  # Red privada con IP fija para acceder a la máquina desde el host.
+  config.vm.network "private_network", ip: "192.168.33.19"
+
+  config.ssh.username = "vagrant"
+  # Mantiene la clave pública insegura de Vagrant: cómodo para laboratorios locales,
+  # nunca para máquinas expuestas.
+  config.ssh.insert_key = false
+
+  # Aprovisionamiento: solo la primera vez.
+  config.vm.provision "shell", run: "once", env: { "HADOOP_VERSION" => HADOOP_VERSION }, inline: <<-SHELL
+    set -euo pipefail
+
+    apt-get update
+    apt-get install -y openjdk-8-jre-headless wget
+
+    # archive.apache.org conserva todas las versiones; downloads.apache.org solo las actuales.
+    wget -q "https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz" -O /tmp/hadoop.tar.gz
+    tar -xzf /tmp/hadoop.tar.gz -C /opt
+    mv "/opt/hadoop-${HADOOP_VERSION}" /opt/hadoop
+    chown -R vagrant:vagrant /opt/hadoop
+    rm -f /tmp/hadoop.tar.gz
+
+    # Variables de entorno para todos los usuarios.
+    cat > /etc/profile.d/hadoop.sh <<'EOF'
+export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+export HADOOP_HOME=/opt/hadoop
+export PATH="$PATH:$HADOOP_HOME/bin:$HADOOP_HOME/sbin"
+EOF
+    echo "export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64" >> /opt/hadoop/etc/hadoop/hadoop-env.sh
+  SHELL
+end

@@ -1,0 +1,41 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+# Servidor SSH y FTP (vsftpd) sobre Ubuntu 22.04 LTS.
+# Permite entrar por SSH y subir o bajar ficheros por FTP con el usuario vagrant.
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/jammy64"
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.memory = "1024"
+  end
+
+  # SSH en el puerto 2222 del host (sustituye a la regla por defecto de Vagrant).
+  config.vm.network "forwarded_port", guest: 22, host: 2222, host_ip: "127.0.0.1", id: "ssh"
+  # Canal de control FTP. Para transferir ficheros usa la IP privada (ver README.md).
+  config.vm.network "forwarded_port", guest: 21, host: 21, id: "ftp"
+
+  # Red privada con IP fija.
+  config.vm.network "private_network", ip: "192.168.33.20"
+
+  # Reenvía el agente SSH del host para usar sus claves dentro de la máquina.
+  config.ssh.forward_agent = true
+
+  config.vm.provision "shell", inline: <<-SHELL
+    set -euo pipefail
+
+    apt-get update
+    apt-get install -y openssh-server vsftpd
+
+    # Permite iniciar sesión con usuarios locales y escribir ficheros.
+    sed -i 's/^#\\?local_enable=.*/local_enable=YES/' /etc/vsftpd.conf
+    sed -i 's/^#\\?write_enable=.*/write_enable=YES/' /etc/vsftpd.conf
+
+    # El usuario vagrant necesita contraseña para entrar por FTP.
+    echo "vagrant:vagrant" | chpasswd
+
+    systemctl enable --now ssh vsftpd
+    systemctl restart vsftpd
+  SHELL
+end
